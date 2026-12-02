@@ -23,7 +23,7 @@ def user():
     return str(rows)
 
 
-# CWE-502: unsafe YAML deserialization (PyYAML 5.3: CVE-2020-1747, CVE-2020-14343)
+# CWE-502: unsafe YAML deserialization
 @app.route("/config", methods=["POST"])
 def config():
     return str(yaml.load(request.data, Loader=yaml.Loader))
@@ -35,7 +35,7 @@ def session():
     return str(pickle.loads(request.data))
 
 
-# CWE-1336: server-side template injection (Jinja2 2.11.2: CVE-2024-34064, CVE-2020-28493)
+# CWE-1336: server-side template injection
 @app.route("/hello")
 def hello():
     return Template("Hello " + request.args.get("name", "")).render()
@@ -47,7 +47,7 @@ def dns():
     return subprocess.check_output("nslookup " + request.args.get("host", ""), shell=True)
 
 
-# CWE-295 / CWE-918: TLS verification disabled + SSRF (requests 2.25.0: CVE-2023-32681, CVE-2024-35195)
+# CWE-295 / CWE-918: TLS verification disabled + SSRF
 @app.route("/proxy")
 def proxy():
     return requests.get(request.args.get("url"), verify=False).text

@@ -15,7 +15,6 @@
   </properties>
 
   <dependencies>
-    <!-- Originally log4j 2.14.1 (Log4Shell, CVE-2021-44228); pin was auto-patched on write -->
     <dependency>
       <groupId>org.apache.logging.log4j</groupId>
       <artifactId>log4j-core</artifactId>
