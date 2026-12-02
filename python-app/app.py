@@ -9,13 +9,12 @@ from flask import Flask, request
 from jinja2 import Template
 
 app = Flask(__name__)
-app.secret_key = "dev"  # CWE-798: hardcoded secret
+app.secret_key = "dev"
 
 DB = sqlite3.connect(":memory:", check_same_thread=False)
 DB.execute("CREATE TABLE users (name TEXT, role TEXT)")
 
 
-# CWE-89: SQL injection
 @app.route("/user")
 def user():
     name = request.args.get("name", "")
@@ -23,35 +22,30 @@ def user():
     return str(rows)
 
 
-# CWE-502: unsafe YAML deserialization
 @app.route("/config", methods=["POST"])
 def config():
     return str(yaml.load(request.data, Loader=yaml.Loader))
 
 
-# CWE-502: pickle deserialization of untrusted data
 @app.route("/session", methods=["POST"])
 def session():
     return str(pickle.loads(request.data))
 
 
-# CWE-1336: server-side template injection
 @app.route("/hello")
 def hello():
     return Template("Hello " + request.args.get("name", "")).render()
 
 
-# CWE-78: command injection
 @app.route("/dns")
 def dns():
     return subprocess.check_output("nslookup " + request.args.get("host", ""), shell=True)
 
 
-# CWE-295 / CWE-918: TLS verification disabled + SSRF
 @app.route("/proxy")
 def proxy():
     return requests.get(request.args.get("url"), verify=False).text
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", debug=True)  # CWE-489: debug console exposed
+    app.run(host="0.0.0.0", debug=True)

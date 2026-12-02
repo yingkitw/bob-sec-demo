@@ -12,15 +12,12 @@ import org.apache.logging.log4j.Logger;
 public class Main {
     private static final Logger log = LogManager.getLogger(Main.class);
 
-    // CWE-798: hardcoded credentials
     private static final String DB_PASSWORD = "admin123";
 
-    // CWE-117: attacker-controlled input written to the log unsanitized (log injection)
     static void handle(String userAgent) {
         log.info("Request from agent: " + userAgent);
     }
 
-    // CWE-89: SQL injection
     static void findUser(String name) throws Exception {
         try (Connection c = DriverManager.getConnection("jdbc:h2:mem:demo", "sa", DB_PASSWORD);
              Statement s = c.createStatement();
