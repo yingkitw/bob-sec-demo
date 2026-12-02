@@ -11,6 +11,7 @@ import (
 	"os/exec"
 
 	_ "github.com/mattn/go-sqlite3"
+	"golang.org/x/net/html"
 )
 
 const dbPassword = "hardcoded-secret-password-123"
@@ -70,6 +71,15 @@ func redirectHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
+func parseHandler(w http.ResponseWriter, r *http.Request) {
+	doc, err := html.Parse(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	html.Render(w, doc)
+}
+
 func main() {
 	var err error
 	db, err = sql.Open("sqlite3", ":memory:")
@@ -83,6 +93,7 @@ func main() {
 	http.HandleFunc("/greet", greetHandler)
 	http.HandleFunc("/proxy", proxyHandler)
 	http.HandleFunc("/redirect", redirectHandler)
+	http.HandleFunc("/parse", parseHandler)
 
 	http.ListenAndServe(":8080", nil)
 }

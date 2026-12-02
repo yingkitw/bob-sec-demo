@@ -1,0 +1,8 @@
+*.exe
+*.test
+*.out
+/go-app
+/bin/
+vendor/
+go.work
+go.work.sum

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+  <Appenders>
+    <Console name="Console" target="SYSTEM_OUT">
+      <PatternLayout pattern="%d{ISO8601} %-5level %logger{1} - %msg%n"/>
+    </Console>
+    <Syslog name="Syslog" format="RFC5424" host="logs.example.com" port="6514" protocol="TCP" appName="invoice-portal" facility="LOCAL0" newLine="true">
+      <SSL>
+        <TrustStore location="/etc/ssl/truststore.jks" password="changeit"/>
+      </SSL>
+    </Syslog>
+  </Appenders>
+  <Loggers>
+    <Root level="info">
+      <AppenderRef ref="Console"/>
+    </Root>
+  </Loggers>
+</Configuration>

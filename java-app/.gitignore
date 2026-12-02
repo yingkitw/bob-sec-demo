@@ -1,0 +1,13 @@
+target/
+build/
+out/
+.gradle/
+*.class
+*.jar
+*.war
+hs_err_pid*
+*.mv.db
+*.trace.db
+.classpath
+.project
+.settings/

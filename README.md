@@ -2,120 +2,90 @@
 
 > **WARNING: contains intentionally insecure code. For security-scanner demos only. Never deploy or expose to a network.**
 
-Three small apps with classic insecure code patterns (SAST targets). Dependency pins in the manifests are patched versions, because the workspace supply-chain guard rewrites known-vulnerable pins on write.
+Small apps with classic insecure code patterns (SAST targets) and dependency pins that fall inside the 2026 CVE ranges listed below (SCA targets). Each pin falls inside the affected range of at least one 2026 CVE, and the code calls the affected API so the finding is reachable.
 
-| App | Dependencies (patched) | Code-level issues |
-|-----|------------------------|-------------------|
-| `node-app/` | lodash 4.18.1, minimist 1.2.6, axios 1.20.0, express 5.0.0, jsonwebtoken 9.0.0 | prototype pollution via `_.merge`, `_.template` injection, SSRF, open redirect, command injection, hardcoded JWT secret |
-| `python-app/` | flask 3.1.3, jinja2 3.1.6, pyyaml 5.4, requests 2.33.0 | SQL injection, unsafe `yaml.load`, `pickle.loads`, Jinja2 SSTI, command injection, SSRF with `verify=False`, Flask debug mode, hardcoded secret |
-| `java-app/` | log4j-core 2.25.4, log4j-api 2.26.1 | log injection of attacker input, SQL injection, hardcoded DB password |
-| `go-app/` | jwt/v5 5.2.1, go-sqlite3 1.14.22 | SQL injection, command injection via `exec.Command`, unescaped HTML template XSS, insecure TLS `InsecureSkipVerify` SSRF, open redirect, hardcoded credentials |
-| `dotnet-app/` | Microsoft.Data.Sqlite 8.0.8 | SQL injection via string interpolation, command injection via `Process.Start`, XSS via unencoded HTML, SSRF with disabled certificate validation, open redirect, hardcoded secret |
+| App | Vulnerable dependencies (2026 CVEs) | Code-level issues |
+|-----|-------------------------------------|-------------------|
+| `node-app/` | lodash 4.17.23 (CVE-2026-4800 `_.template` imports, CVE-2026-2950 `_.omit`), axios 1.17.0 (CVE-2026-101907 fetch adapter `maxRedirects`, CVE-2026-101903 / CVE-2026-101906 ReDoS), tar 7.5.17 (CVE-2026-59873 decompression DoS), minimist 1.2.6, express 5.0.0, jsonwebtoken 9.0.0 | prototype pollution via `_.merge`, `_.template` injection (query and `imports` key names), `_.omit` with user-supplied path, SSRF via fetch adapter, tar extraction of user-supplied archive, open redirect, command injection, hardcoded JWT secret |
+| `python-app/` | flask 3.1.2 (CVE-2026-27205), werkzeug 3.1.5 (CVE-2026-27199 `safe_join`), requests 2.32.5 (CVE-2026-25645 `extract_zipped_paths`), urllib3 2.6.0 (CVE-2026-97689, CVE-2026-44432), sqlparse 0.5.5 (CVE-2026-54284, CVE-2026-71491), jinja2 3.1.6, pyyaml 5.4 | SQL injection, unsafe `yaml.load`, `pickle.loads`, Jinja2 SSTI, command injection, SSRF with `verify=False`, `safe_join` on user path, streamed urllib3 response, sqlparse on untrusted SQL, Flask debug mode, hardcoded secret |
+| `java-app/` | log4j-core 2.25.3 (CVE-2026-34478, CVE-2026-34477), log4j-api 2.25.3 (CVE-2026-49844), jackson-databind 2.18.7 (CVE-2026-54513 `allowIfSubTypeIsArray` bypass, CVE-2026-91776, CVE-2026-91777) | log injection of attacker input, SQL injection, hardcoded DB password, polymorphic deserialization of untrusted JSON |
+| `go-app/` | golang.org/x/net 0.54.0 (CVE-2026-25680 `html.Parse` DoS), jwt/v5 5.2.1, go-sqlite3 1.14.22 | SQL injection, command injection via `exec.Command`, unescaped HTML template XSS, insecure TLS `InsecureSkipVerify` SSRF, open redirect, hardcoded credentials, HTML parse of untrusted request body |
+| `dotnet-app/` | Microsoft.Data.Sqlite 8.0.8 (no 2026 CVE found; System.Text.Json CVE-2026-120796 only affects .NET 11 previews, this app targets net8.0) | SQL injection via string interpolation, command injection via `Process.Start`, XSS via unencoded HTML, SSRF with disabled certificate validation, open redirect, hardcoded secret |
 
-Each issue is tagged with its CWE in a comment. The original vulnerable versions that were checked against OSV.dev, and the notable CVEs they map to across various languages and ecosystems, are:
+Each issue is described in the table above; no source comments flag them. The tables below list vulnerabilities **published in 2026** on [cve.org](https://www.cve.org/) for popular packages across ecosystems. Each CVE was confirmed as `PUBLISHED` via the CVE Services API (`https://cveawg.mitre.org/api/cve/<id>`), and severity is the CVSS base score from the CVE record. Candidate CVEs were found through GitHub Advisory Database package filters; the top entries per package (by CVSS) are shown.
 
 ### JavaScript / TypeScript / Node.js (npm)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| next | < 15.5.28 / 16.4.1 | CVE-2025-29927, CVE-2024-34351, GHSA-2464-fhr4-w9xw, GHSA-2xp9-vwfh-vxw4 (Unauthenticated RCE in Image Optimization API via SVG/AVIF) | Critical (CVSS 9.5) |
-| axios | 1.7.0 / 0.21.0 | CVE-2025-27152, CVE-2024-39338, GHSA-35jp-ww65-95wh (SSRF via protocol-relative URLs / Header Injection) | High (CVSS 8.7) |
-| express | 4.19.2 / 4.17.1 | CVE-2024-29041, CVE-2024-43796, GHSA-qw6h-vgh9-j6wx (Open Redirect & XSS in `res.redirect`) | High / Moderate (CVSS 6.5) |
-| undici | < 6.29.1 / 8.12.2 | CVE-2024-30260, CVE-2024-30261, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm (TLS certificate verification bypass / HTTP request smuggling) | High (CVSS 7.5) |
-| vite | < 5.4.19 / 6.4.4 | CVE-2024-45812, CVE-2024-31207, CVE-2024-45811 (DOM Clobbering / `server.fs.deny` Path Traversal) | High (CVSS 7.5) |
-| webpack | < 5.94.0 | CVE-2024-43788, CVE-2023-28154 (DOM Clobbering XSS via AutoPublicPathRuntimeModule / Cross-realm RCE) | Critical (CVSS 9.8) |
-| lodash | 4.17.15 | CVE-2021-23337, CVE-2020-8203, CVE-2020-28500 (Command Injection via `_.template` / Prototype Pollution) | High (CVSS 7.4) |
-| minimist | 1.2.5 | CVE-2021-44906 (Prototype Pollution via constructor injection) | Critical (CVSS 9.8) |
-| jsonwebtoken | 8.5.1 | CVE-2022-23529, CVE-2022-23540, CVE-2022-23541 (Key Confusion / Unchecked algorithm spoofing) | High (CVSS 7.6) |
-| tar (node-tar) | < 6.2.1 | CVE-2024-28863, GHSA-34x7-hfp2-rc4v (Path Traversal / File Overwrite in archive extraction) | High (CVSS 8.8) |
-| path-to-regexp | 0.1.7 / 1.8.0 | CVE-2024-45296, GHSA-37ch-88jc-xwx2 (Regular Expression Denial of Service / ReDoS) | High (CVSS 7.5) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| next | `>= 13.4.0, < 15.5.24` / `>= 16.0.0, < 16.3.3` / `>= 13.4.13, < 15.5.16` | CVE-2026-75604: Next.js: Unauthenticated Remote Code Execution on windows-hosted servers<br>CVE-2026-44578: Next.js: Server-side request forgery in applications using WebSocket upgrades<br>CVE-2026-94483: Next.js: Server-Side Request Forgery in Image Optimization<br>CVE-2026-64649: Next.js: Server-Side Request Forgery in Server Actions on Custom Servers | Critical (CVSS 9) |
+| axios | `>= 1.0.0, < 1.16.0` / `<= 0.31.1` / `>= 1.15.0, < 1.16.0` | CVE-2026-44494: Axios: Full Man-in-the-Middle via Prototype Pollution Gadget in `config.proxy`<br>CVE-2026-44492: Axios: shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypas<br>CVE-2026-101909: Axios: Prototype Pollution Gadget in axios toFormData Options<br>CVE-2026-67320: axios before 0.33.0 Prototype Pollution via Node HTTP adapter | High (CVSS 8.7) |
+| undici | `>= 4.2.1, < 6.29.1` / `>= 7.0.0, < 7.30.1` / `>= 8.11.0, < 8.11.2` | CVE-2026-87018: undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation<br>CVE-2026-109855: undici WebSocket client vulnerable to Denial of Service via failed HTTP/2 handshake<br>CVE-2026-109869: undici vulnerable to Denial of Service via unhandled error on excessive content-encodings<br>CVE-2026-19534: undici vulnerable to Denial of Service via unrequested WebSocket subprotocol | High (CVSS 7.5) |
+| vite | `>= 8.0.0, <= 8.0.15` / `>= 7.0.0, <= 7.3.4` / `>= 8.0.0, <= 8.0.4` | CVE-2026-53571: Vite: `server.fs.deny` bypass on Windows alternate paths<br>CVE-2026-39364: Vite has a `server.fs.deny` bypass with queries<br>CVE-2026-39363: Vite Affected by Arbitrary File Read via Vite Dev Server WebSocket<br>CVE-2026-112942: launch-editor: `fs.existsSync()` existence check can be bypassed on Windows | High (CVSS 8.2) |
+| lodash | `>= 4.0.0, <= 4.17.23` / `= 4.17.23` | CVE-2026-4800: lodash vulnerable to Code Injection via `_.template` imports key names<br>CVE-2026-2950: lodash vulnerable to Prototype Pollution via array path bypass in `_.unset` and `_.omit` | High (CVSS 8.1) |
+| tar (node-tar) | `<= 7.5.18` / `<= 7.5.3` / `<= 7.5.17` | CVE-2026-59873: node-tar: Decompression/parse DoS via unlimited input<br>CVE-2026-23950: node-tar has Race Condition in Path Reservations via Unicode Ligature Collisions on macOS APFS<br>CVE-2026-59874: node-tar: Negative tar entry size causes infinite loop in archive replace<br>CVE-2026-31802: node-tar Symlink Path Traversal via Drive-Relative Linkpath | Critical (CVSS 9.2) |
+| path-to-regexp | `>= 8.0.0, < 8.4.0` / `< 0.1.13` | CVE-2026-4926: path-to-regexp vulnerable to Denial of Service via sequential optional groups<br>CVE-2026-4867: path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters<br>CVE-2026-4923: path-to-regexp vulnerable to Regular Expression Denial of Service via multiple wildcards | High (CVSS 7.5) |
 
 ### Python (PyPI)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| torch (PyTorch) | < 2.6.0 | CVE-2025-24808, CVE-2024-5480, GHSA-53q9-r3pm-6pq6 (`torch.load` with `weights_only=True` Deserialization Remote Code Execution) | Critical (CVSS 9.8) |
-| transformers (HuggingFace) | < 5.10.0 / 4.38.0 | CVE-2024-3568, CVE-2024-4379, GHSA-29pf-2h5f-8g72 (Arbitrary Code Execution in model loading / DonutProcessor ReDoS) | Critical (CVSS 9.6) |
-| django | < 5.2.17 / 4.2.30 | CVE-2025-27557, CVE-2024-45231, CVE-2024-41989, CVE-2024-42005 (SQL Injection via `_connector` / MultiPartParser DoS) | Critical (CVSS 9.8) |
-| aiohttp | < 3.14.4 | CVE-2024-52304, CVE-2024-52303, CVE-2024-23829, CVE-2024-23334 (Static Directory Traversal / Request Replay / Buffer Smuggling) | Critical (CVSS 9.1) |
-| pyyaml | 5.3 / 5.4 | CVE-2020-1747, CVE-2020-14343 (Arbitrary Code Execution via FullLoader/UnsafeLoader deserialization) | Critical (CVSS 9.8) |
-| jinja2 | < 3.1.5 | CVE-2024-56326, CVE-2024-34064, CVE-2020-28493 (Server-Side Template Injection / Sandbox Escape / ReDoS) | High (CVSS 8.1) |
-| werkzeug | < 3.0.6 | CVE-2024-49767, CVE-2024-34069 (Debugger RCE PIN extraction / `safe_join` Windows separator bypass) | High (CVSS 7.5) |
-| requests | < 2.32.2 | CVE-2024-35195, CVE-2023-32681 (TLS Verification Session Bypass / Proxy-Authorization header leak) | High (CVSS 7.5) |
-| urllib3 | < 2.2.2 | CVE-2024-37891, CVE-2023-45803, CVE-2023-43804 (Proxy Authorization Header Leak / Decompression Bomb DoS) | High (CVSS 8.9) |
-| fastapi | < 0.109.1 | CVE-2024-24762 (ReDoS via multipart boundary parsing in Form data) | High (CVSS 7.5) |
-| sqlparse | < 0.5.0 | CVE-2024-4340, GHSA-2m57-hf25-phgg (Nested list recursion Stack Exhaustion DoS) | High (CVSS 8.7) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| torch (PyTorch) | `< 2.10.0` | CVE-2026-24747: PyTorch Vulnerable to Remote Code Execution via Untrusted Checkpoint Files | High (CVSS 8.8) |
+| transformers (HuggingFace) | `< 5.5.0` / `>= 4.49.0, <= 5.8.1` / `< 5.3.0` | CVE-2026-5241: Policy Bypass in LightGlue Nested Config Resolution in huggingface/transformers<br>CVE-2026-80047: Hugging Face Transformers library writes remote code to disk prior to consent check<br>CVE-2026-4372: Arbitrary Remote Code Execution via `_attn_implementation_internal` Config Injection in hugging<br>CVE-2026-9856: Path Traversal in huggingface/transformers | High (CVSS 8) |
+| django | `< 4.2.30` / `< 5.2.13` / `< 5.2.17` / `< 6.0.4` / `< 6.0.8` | CVE-2026-4277: Privilege abuse in GenericInlineModelAdmin<br>CVE-2026-15307: Server-side file-write and request forgery via spatial lookups<br>CVE-2026-3902: ASGI header spoofing via underscore/hyphen conflation<br>CVE-2026-33034: Potential denial-of-service vulnerability in ASGI requests via memory upload limit bypass | Critical (CVSS 9.8) |
+| aiohttp | `<= 3.14.3` | CVE-2026-128126: AIOHTTP: Too many URL-encoded form fields block the event loop<br>CVE-2026-128127: AIOHTTP: Base64 multipart parts bypass client_max_size<br>CVE-2026-128131: AIOHTTP: Concatenated compressed streams cause excessive CPU use<br>CVE-2026-128132: AIOHTTP: WebSocket receive queue limits bypassed by small or compressed messages | High (CVSS 8.7) |
+| werkzeug | `< 3.1.6` | CVE-2026-102598: Werkzeug safe_join() allows Windows special device names<br>CVE-2026-27199: Werkzeug safe_join() allows Windows special device names<br>CVE-2026-21860: Werkzeug safe_join() allows Windows special device names with compound extensions | Medium (CVSS 6.3) |
+| requests | `< 2.33.0` | CVE-2026-25645: Requests has Insecure Temp File Reuse in its extract_zipped_paths() utility function | Medium (CVSS 4.4) |
+| urllib3 | `>= 1.10.3, < 2.8.0` / `>= 2.6.0, < 2.7.0` / `>= 1.22, < 2.6.3` | CVE-2026-97689: urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory<br>CVE-2026-44432: urllib3: Decompression-bomb safeguards bypassed in parts of the streaming API<br>CVE-2026-21441: urllib3 vulnerable to decompression-bomb safeguard bypass when following HTTP redirects (stream<br>CVE-2026-44431: urllib3: Sensitive headers forwarded across origins in proxied low-level redirects | High (CVSS 8.9) |
+| sqlparse | `<= 0.5.5` / `<= 0.5.6.dev0` | CVE-2026-54284: sqlparse: TokenList.__init__ materializes O(subtree) value per group, causing CPU DoS before de<br>CVE-2026-71491: sqlparse: Quadratic O(n²) DoS in group_comments<br>CVE-2026-59893: sqlparse: Inefficient Regex Handling of Dollar-Quoted SQL Literals Leads to ReDoS (Denial of Se<br>CVE-2026-59894: sqlparse: Generated Python and PHP snippets allow SQL string breakout through unescaped backsla | High (CVSS 8.7) |
+| flask | `< 3.1.3` | CVE-2026-27205: Flask session does not add `Vary: Cookie` header when accessed in some ways | Low (CVSS 2.3) |
 
 ### Java / Kotlin (Maven / Gradle)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| spring-core / spring-webmvc | < 6.2.11 / 6.1.22 | CVE-2025-21598, CVE-2024-38816, CVE-2024-38820, CVE-2024-22262 (Path Traversal in WebMvc.fn / Annotation detection Auth Bypass) | Critical (CVSS 9.8) |
-| tomcat-embed-core | < 10.1.52 / 11.0.20 | CVE-2025-24813, CVE-2024-50379, CVE-2024-24549 (TOCTOU Race Condition Remote Code Execution / Request Smuggling) | Critical (CVSS 9.8) |
-| struts2-core | < 6.7.0 / 2.5.33 | CVE-2024-53677, CVE-2023-50164 (File Upload Parameter Pollution / Remote Code Execution) | Critical (CVSS 9.8) |
-| jackson-databind | < 2.18.0 / 2.17.2 | CVE-2024-35116, CVE-2023-35116, GHSA-j3rv-43j4-c7qm (Polymorphic Deserialization DoS / RCE via Gadget Chains) | High (CVSS 8.1) |
-| commons-compress | < 1.26.0 | CVE-2024-26308, CVE-2024-25710 (Infinite Loop Denial of Service in Dump Archive / Pack200 OOM) | Medium / High (CVSS 7.5) |
-| log4j-core | 2.14.1 | CVE-2021-44228 (Log4Shell JNDI Lookup RCE), CVE-2021-45046, CVE-2021-45105 | Critical (CVSS 10.0) |
-| h2 | 2.1.214 | CVE-2022-45868, CVE-2021-42392 (Remote Code Execution via JNDI / Weak credential exposure) | Critical (CVSS 9.8) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| spring-core | `>= 7.0.0, <= 7.0.7` / `>= 6.2.0, <= 6.2.18` | CVE-2026-41848: Spring Framework Denial of Service via AntPathMatcher | Low (CVSS 3.7) |
+| tomcat-embed-core | `>= 11.0.20, < 11.0.25` / `>= 10.1.53, <= 10.1.57` / `>= 11.0.0-M1, < 11.0.25` | CVE-2026-65637: Apache Tomcat: HTTP/2 no-authority bypass of strict SNI validation - CVE-2026-32990 fix incompl<br>CVE-2026-65905: Apache Tomcat: Limited replay attack possible with DIGEST authentication<br>CVE-2026-43512: Apache Tomcat: Digest authenticator will authenticate any unknown user<br>CVE-2026-41293: Apache Tomcat: HTTP/2 request headers not validated | Critical (CVSS 9.8) |
+| jackson-databind | `>= 2.10.0, < 2.18.8` / `>= 2.19.0, < 2.21.4` / `>= 2.10.0, <= 2.18.7` | CVE-2026-54513: jackson-databind: Array subtype allowlist bypass in BasicPolymorphicTypeValidator (allowIfSubTy<br>CVE-2026-54512: jackson-databind: PolymorphicTypeValidator bypass via generic type parameters allows arbitrary <br>CVE-2026-91777: jackson-databind: quadratic forward-reference completion in Collection and Map deserializers<br>CVE-2026-91776: jackson-databind: unbounded growth of the type id cache in TypeDeserializerBase retains every u | High (CVSS 8.1) |
+| log4j-core | `>= 2.7, < 2.25.4` / `>= 3.0.0-beta1, <= 3.0.0-beta2` / `>= 2.21.0, < 2.25.4` | CVE-2026-34479: Apache Log4j 1 to Log4j 2 bridge: Silent log event loss in Log4j1XmlLayout due to unescaped XML<br>CVE-2026-34478: Apache Log4j Core: Log injection in Rfc5424Layout due to silent configuration incompatibility<br>CVE-2026-34480: Apache Log4j Core: Silent log event loss in XmlLayout due to unescaped XML 1.0 forbidden charac<br>CVE-2026-34477: Apache Log4j Core: verifyHostName attribute silently ignored in TLS configuration, allowing hos | Medium (CVSS 6.9) |
 
 ### Go (Go Modules)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| net/http & golang.org/x/net | < go1.22.2 / v0.23.0 | CVE-2023-45288, CVE-2024-24786 (HTTP/2 CONTINUATION flood DoS / URI unescape bypass) | High (CVSS 7.5) |
-| github.com/golang-jwt/jwt/v5 | < 5.2.1 | CVE-2024-51744 (Key Confusion / Unhandled Empty Key in HMAC signature verification) | High (CVSS 7.4) |
-| github.com/opencontainers/runc | < 1.1.12 | CVE-2024-21626 (Leaky file descriptors container breakout to host filesystem) | Critical (CVSS 9.8) |
-| github.com/gin-gonic/gin | < 1.9.1 | CVE-2023-29401, CVE-2020-28483 (Filename Path Traversal in Bind / CRLF Header Injection) | High (CVSS 7.5) |
-| github.com/gofiber/fiber/v2 | < 2.52.5 | CVE-2024-39900, CVE-2024-36137 (CORS Misconfiguration / Memory Exhaustion DoS) | High (CVSS 7.5) |
-| github.com/hashicorp/vault | < 1.15.5 | CVE-2024-2048, CVE-2024-0761 (Vault token lease renewal DoS / OIDC Auth bypass) | High (CVSS 7.7) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| golang.org/x/net | `< 0.55.0` | CVE-2026-25680: Invoking denial of service when parsing arbitrary HTML in golang.org/x/net/html | Medium (CVSS 6.5) |
+| github.com/opencontainers/runc | `<= 1.3.5` / `>= 1.4.0, <= 1.4.2` | CVE-2026-41579: runc: Malicious image with /dev symlink can trigger limited host filesystem integrity violation | Low (CVSS 3.3) |
+| github.com/gofiber/fiber/v2 | `>= 2.52.1, <= 2.52.2` / `< 2.52.12` / `<= 2.52.13` | CVE-2026-119285: Fiber: CORS wildcard origins matched without a dot boundary, allowing credentialed cross-origin<br>CVE-2026-25882: Fiber has a Denial of Service Vulnerability via Route Parameter Overflow<br>CVE-2026-45045: Fiber: X-Real-IP Spoofing via Header.Add() in BalancerForward<br>CVE-2026-42554: Fiber: XSS in AutoFormat Content Negotiation | Medium (CVSS 5.9) |
+| github.com/hashicorp/vault | `>= 0.10.0, <= 1.21.4` / `<= 1.21.4` / `>= 0.11.2, <= 1.21.4` | CVE-2026-3605: Vault KVv2 Metadata and Secret Deletion Policy Bypass Denial-of-Service<br>CVE-2026-5807: Vault Vulnerable to Denial-of-Service via Unauthenticated Root Token Generation/Rekey Operation<br>CVE-2026-4525: Vault Token Leaked to Backends via Authorization: Bearer Passthrough Header<br>CVE-2026-5052: Vault Vulnerable to Server-Side Request Forgery in ACME Challenge Validation via Attacker-Contr | High (CVSS 8.1) |
 
 ### Rust (Cargo / Crates.io)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| rust standard library | < 1.77.2 | CVE-2024-24576 (BatBadBut - Command Injection via `Command::new` batch file handling on Windows) | Critical (CVSS 10.0) |
-| rustls | < 0.23.5 / 0.22.4 | CVE-2024-32650, RUSTSEC-2024-0336 (Unbounded memory allocation during TLS 1.3 handshakes) | High (CVSS 7.5) |
-| hyper | < 0.14.28 / 1.1.0 | CVE-2023-26964, RUSTSEC-2023-0029 (HTTP/1 Pipelining Request Smuggling / Frame Flooding) | High (CVSS 7.5) |
-| tokio | < 1.38.1 / 1.35.0 | CVE-2023-22466, RUSTSEC-2023-0001 (File descriptor exhaustion / Split lock starvation) | Medium / High |
-| axum | < 0.7.5 | RUSTSEC-2024-0348 (Denial of Service via multipart payload unbuffered consumption) | High (CVSS 7.5) |
-| openssl (rust-openssl) | < 0.10.60 | RUSTSEC-2023-0044 (Use-after-free in `X509StoreRef::build`) | High (CVSS 7.5) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| tokio | `= 1.54.0` | CVE-2026-115567: Tokio: Race condition in `tokio::time::Interval` | Medium (CVSS 5.8) |
+| openssl (rust-openssl) | `>= 0.9.7, < 0.10.79` / `>= 0.9.24, < 0.10.78` / `>= 0.10.39, < 0.10.78` | CVE-2026-42327: rust-openssl: undefined behavior in X509Ref::ocsp_responders for certificates with non-UTF-8 OC<br>CVE-2026-41898: rust-openssl: Unchecked callback-returned length in PSK and cookie generate trampolines can cau<br>CVE-2026-41681: rust-openssl: MdCtxRef::digest_final() writes past caller buffer with no length check<br>CVE-2026-41676: rust-openssl: Deriver::derive and PkeyCtxRef::derive can overflow short buffers on OpenSSL 1.1. | High (CVSS 8.7) |
 
 ### C# / .NET (NuGet)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| Microsoft.AspNetCore.App | < 8.0.7 / 7.0.20 | CVE-2024-38081, CVE-2024-35264 (HTTP/2 Server Denial of Service / Remote Code Execution) | Critical (CVSS 9.8) |
-| Azure.Identity | < 1.11.4 | CVE-2024-35255 (Elevation of Privilege via local token cache token manipulation) | High (CVSS 8.8) |
-| Microsoft.IdentityModel.Tokens | < 6.35.0 / 7.1.2 | CVE-2024-21319 (Signature validation bypass / JWT algorithm spoofing) | High (CVSS 8.2) |
-| System.Text.Json | < 8.0.4 / 7.0.3 | CVE-2024-30105 (Denial of Service via custom converter infinite loop) | High (CVSS 7.5) |
-| Newtonsoft.Json | < 13.0.1 | CVE-2024-38063, CVE-2024-21907 (Stack Overflow / Quadratic parsing DoS during deep JSON nesting) | High (CVSS 7.5) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| System.Text.Json | `>= 11.0.0-preview.1.26104.118, <= 11.0.0-rc.3.26522.148` | CVE-2026-120796: .NET Denial of Service Vulnerability | Medium (CVSS 5.3) |
 
 ### PHP (Composer / Packagist)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| laravel/framework | < 10.48.4 / 9.52.16 | CVE-2024-29895, CVE-2024-29894 (Remote Code Execution via Cookie deserialization / Query Builder SQLi) | Critical (CVSS 9.8) |
-| twig/twig | < 3.11.1 / 2.15.4 | CVE-2024-52599, CVE-2022-23614 (Template Sandbox bypass leading to code execution) | High (CVSS 8.5) |
-| symfony/http-kernel | < 6.4.4 / 5.4.36 | CVE-2024-28849 (Header injection / HTTP Cache poisoning via Request-URI) | High (CVSS 7.2) |
-| phpmailer/phpmailer | < 6.9.1 | CVE-2024-31464 (Arbitrary file read / execution via Phar deserialization in attachments) | High (CVSS 7.5) |
-| guzzlehttp/guzzle | < 7.8.1 / 6.5.8 | CVE-2023-29197, CVE-2022-31090 (CURLOPT_HTTPAUTH environment variable leakage / SSRF on redirect) | High (CVSS 7.5) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| laravel/framework | `>= 13.0.0, < 13.27.0` / `>= 12.0.0, < 12.68.0` / `>= 12.45.0, < 12.68.0` | CVE-2026-114509: Laravel TokenGuard authentication bypass through non-string API credentials<br>CVE-2026-114508: Laravel relationship inclusion can trigger unauthorized data destruction<br>CVE-2026-102279: Laravel: XSS in Debug Page Information<br>CVE-2026-128083: Laravel: Task Output Injection - Concurrency Process | Critical (CVSS 9.2) |
+| twig/twig | `>= 2.16.0, <= 2.16.1` / `>= 3.9.0, < 3.26.0` / `>= 3.15.0, < 3.26.0` | CVE-2026-24425: Twig 2.16.x & 3.9.0-3.25.x Sandbox Bypass via SourcePolicyInterface<br>CVE-2026-46640: Twig: Arbitrary PHP code execution via `_self.(<string>)` macro-reference compilation<br>CVE-2026-46633: Twig: PHP code injection via `{% use %}` template name<br>CVE-2026-46634: Twig: `template_from_string()` escapes a SourcePolicy-driven sandbox via synthesized template n | High (CVSS 8.7) |
+| symfony/http-kernel | `>= 7.4.0, < 7.4.12` / `>= 8.0.0, < 8.0.12` / `< 5.4.56` | CVE-2026-45075: Symfony: HEAD Request Bypasses methods: ['GET'] Filter in #[IsGranted] / #[IsSignatureValid] / <br>CVE-2026-123339: Symfony: Inline Fragments Let Untrusted Forwarded Headers Set the Host, Scheme and Port of the  | High (CVSS 8.3) |
+| guzzlehttp/guzzle | `< 7.15.1` / `< 7.15.2` / `>= 8.0.0, < 8.0.1` | CVE-2026-67354: guzzlehttp/guzzle before 7.15.1 URI Fragment Disclosure via Referer<br>CVE-2026-67355: guzzlehttp/guzzle before 7.15.1 Host-only Cookie Scope<br>CVE-2026-69246: Guzzle: Noncanonical host can bypass host-based checks<br>CVE-2026-67353: guzzlehttp/guzzle before 7.15.1 Unbounded Cookie Denial of Service | High (CVSS 8.2) |
 
 ### Ruby (RubyGems)
 
-| Package | Vulnerable version | Notable CVEs / Advisories | Severity |
-|---------|--------------------|---------------------------|----------|
-| rails / actionpack | < 7.1.3.4 / 7.0.8.4 | CVE-2024-26143, CVE-2024-26142 (ReDoS in Accept header parsing / Cookie serializer RCE) | Critical (CVSS 9.8) |
-| nokogiri | < 1.16.5 | CVE-2024-34399, CVE-2024-25062 (XML External Entity (XXE) / libxml2 Use-after-free) | High (CVSS 8.2) |
-| puma | < 6.4.2 / 5.6.8 | CVE-2024-21647, CVE-2023-40175 (HTTP Request Smuggling via trailer chunk parsing) | High (CVSS 7.5) |
-| sidekiq | < 7.1.3 | CVE-2023-26141 (Sidekiq Web UI reflected XSS / CSRF attack vector) | Moderate (CVSS 6.1) |
-
-### C / C++
-
-| Package / Library | Vulnerable version | Notable CVEs / Advisories | Severity |
-|-------------------|--------------------|---------------------------|----------|
-| xz / liblzma | 5.6.0 - 5.6.1 | CVE-2024-3094 (Malicious backdoor in upstream build script targeting OpenSSH authentication) | Critical (CVSS 10.0) |
-| cURL / libcurl | < 8.4.0 | CVE-2023-38545 (SOCKS5 heap buffer overflow RCE), CVE-2023-38546 (Cookie injection) | Critical (CVSS 9.8) |
-| OpenSSL | < 3.0.13 / 3.1.5 / 3.2.1 | CVE-2024-0727, CVE-2023-5678 (Null pointer dereference in PKCS12 / Poly1305 DoS) | High (CVSS 7.5) |
-| glibc | < 2.39 | CVE-2023-6246, CVE-2023-6779 (Heap-based buffer overflow in `__vsyslog_internal` Privilege Escalation) | Critical (CVSS 8.4) |
+| Package | Affected versions | 2026 CVEs | Severity |
+|---------|-------------------|-----------|----------|
+| actionpack | `>= 8.1.0.beta1, < 8.1.4.1` / `< 8.0.5.2` | CVE-2026-126081: Action Pack: Possible Strong Parameters bypass in Parameters#each_key<br>CVE-2026-126083: Action Pack: Possible IP spoofing in Action Dispatch RemoteIp<br>CVE-2026-126077: Action Pack: Possible sensitive session information leak in Active Storage proxy mode<br>CVE-2026-126072: Action Pack: Possible DoS vulnerability in Action Controller Live streaming | High (CVSS 7.5) |
+| nokogiri | `< 1.19.3` / `>= 1.5.1, < 1.19.1` / `< 1.19.5` | CVE-2026-79770: Nokogiri before 1.19.3 ReDoS via CSS selector tokenizer<br>CVE-2026-79771: Nokogiri before 1.19.3 Memory Leak via XSLT Transform<br>CVE-2026-79772: Nokogiri before 1.19.1 Unchecked Return Value canonicalize<br>CVE-2026-126062: Nokogiri : Possible SSRF on JRuby when resolving external DTDs or entities with `NONET` set | High (CVSS 8.7) |
+| puma | `>= 8.0.0, < 8.0.2` / `>= 5.5.0, < 7.2.1` | CVE-2026-47737: Puma PROXY Protocol v1 Accepts Repeated Protocol Headers on Persistent Connections<br>CVE-2026-47736: Puma PROXY Protocol v1 Parser Allows Remote Memory Exhaustion | High (CVSS 7.5) |
 
 Run the **Attack-Surface scan** or **File-Sweep scan** workflow on this folder to see the code-level findings.
